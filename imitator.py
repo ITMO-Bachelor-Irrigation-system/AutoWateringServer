@@ -1,10 +1,13 @@
 import asyncio
 import json
+
 from websockets.asyncio.client import connect
 
+# Адрес сервера, запущенного на этом же компьютере
 SERVER_URL = "ws://127.0.0.1:8080"
 DEVICE_ID = "esp32_004b123c136c"
 
+# Упрощённое состояние устройства, существующее только в памяти
 plants = {}
 soil_humidity = {1: 25, 2: 40, 3: 55}
 
@@ -65,7 +68,7 @@ def handle(message):
             print(f"Имитация полива растения №{data}")
         else:
             print("Имитация остановки полива")
-        return None
+        return None  # По протоколу ESP32 не отвечает на water
 
     if command == "humidity":
         return response("humidity", json.dumps({"humidity": "30.0", "temperature": "24.0"}))
