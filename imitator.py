@@ -4,7 +4,7 @@ import json
 from websockets.asyncio.client import connect
 
 # Адрес сервера, запущенного на этом же компьютере
-SERVER_URL = "ws://127.0.0.1:8080"
+SERVER_URL = "ws://127.0.0.1:8765"
 DEVICE_ID = "esp32_004b123c136c"
 
 # Упрощённое состояние устройства, существующее только в памяти
@@ -98,11 +98,15 @@ async def main():
                 if not isinstance(incoming, dict):
                     print("Ожидался JSON-объект")
                     continue
-                reply = handle(incoming)
-                if reply is not None:
-                    await ws.send(json.dumps(reply, ensure_ascii=False))
-                    print("Отправлено:", reply)
-            except (json.JSONDecodeError, ValueError, TypeError, KeyError) as error:
+
+                if incoming.get("command") == "register":
+                    continue
+
+                answer = handle(incoming)
+                if answer is not None:
+                    await ws.send(json.dumps(answer))
+
+            except (ValueError, TypeError, KeyError) as error:
                 print("Ошибка обработки команды:", error)
 
 
