@@ -4,7 +4,7 @@ from threading import Lock
 
 from websockets.exceptions import ConnectionClosed
 
-from models.entities import DeviceOfflineError, MeasurementError
+from models.entities import Command, DeviceOfflineError, MeasurementError
 from protocol.messages import decode, encode
 from services.device_service import DeviceService
 
@@ -29,6 +29,9 @@ class DeviceSession:
 
     def confirm_registration(self):
         self._send(encode("register", "Registered", self.device_id))
+
+    def send_command(self, command: Command):
+        self._send(encode(command.name, command.data))
 
     def ping(self):
         self._send(encode("ping", "Are you alive?"))

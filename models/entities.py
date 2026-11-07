@@ -3,6 +3,17 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class Command:
+    name: str
+    data: str
+    plant_number: int | None = None
+
+
+class UnsupportedOperationError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
 class User:
     user_id: int
     email: str

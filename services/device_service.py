@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from models.entities import EnvironmentReading, SoilReading, RegistrationError, MeasurementError
-from models.ports import DeviceStorage, PlantStorage, ReadingStorage
+from models.ports import DeviceStorage, PlantStorage, ReadingStorage, MessageStorage, EventPublisher
 from protocol.measurements import air, soil
 
 
@@ -11,19 +11,29 @@ def moscow_now() -> str:
 
 
 class DeviceService:
-    def __init__(self, devices: DeviceStorage, plants: PlantStorage, readings: ReadingStorage):
+    def __init__(self, devices: DeviceStorage, plants: PlantStorage, readings: ReadingStorage,
+                 journal: MessageStorage | None = None, events: EventPublisher | None = None):
         self._devices = devices
         self._plants = plants
         self._readings = readings
+        self._journal = journal
+        self._events = events
 
-    def register(self, device_id: str) -> None:
+    def register(self, device_id: str, registration_data: str = "ESP32 connected") -> None:
         if self._devices.get_active(device_id) is None:
             raise RegistrationError("Сначала заведи устройство и его владельца в БД; они должны быть активны")
-        self._devices.touch(device_id, moscow_now())
+        received_at = moscow_now()
+        self._devices.touch(device_id, received_at)
+        if self._journal is not None:
+            self._journal.add(device_id, "register", registration_data, received_at)
 
     def receive(self, device_id: str, command: str, data: str) -> str:
         measured_at = moscow_now()
         self._devices.touch(device_id, measured_at)
+        if self._journal is not None:
+            self._journal.add(device_id, command, data, measured_at)
+        if self._events is not None:
+            self._events.publish("device_message", device_id, command=command, data=data)
         if command == "humidity":
             temperature, humidity = air(data)
             reading_id = self._readings.add_environment(
@@ -45,3 +55,6 @@ class DeviceService:
 
     def history(self, device_id: str) -> tuple[list[dict], list[dict]]:
         return self._readings.environment_history(device_id), self._readings.soil_history(device_id)
+
+    def message_history(self, device_id: str):
+        return self._journal.history(device_id) if self._journal is not None else []

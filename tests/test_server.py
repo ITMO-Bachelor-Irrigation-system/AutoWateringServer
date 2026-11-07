@@ -60,12 +60,13 @@ class Fixture(unittest.TestCase):
 
 
 class SchemaTests(Fixture):
-    def test_exactly_ten_original_tables_and_repeatable_initialization(self):
+    def test_ten_original_tables_plus_message_journal_and_repeatable_initialization(self):
         self.db.initialize()
         tables = self.rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
         self.assertEqual({row["name"] for row in tables}, {
             "users", "devices", "plants", "plant_settings", "watering_schedules",
             "soil_readings", "environment_readings", "device_commands", "watering_events", "notification_logs",
+            "device_messages",
         })
         self.assertEqual(len(self.users.list_all()), 1)
         self.assertEqual(self.rows("PRAGMA integrity_check")[0]["integrity_check"], "ok")

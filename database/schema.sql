@@ -169,3 +169,15 @@ CREATE INDEX IF NOT EXISTS idx_events_command ON watering_events(command_id);
 CREATE INDEX IF NOT EXISTS idx_events_schedule ON watering_events(schedule_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notification_logs(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_plant ON notification_logs(plant_id);
+
+-- Восстановленный журнал входящих сообщений, дополнение к десяти исходным таблицам.
+CREATE TABLE IF NOT EXISTS device_messages (
+    message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL,
+    command TEXT NOT NULL CHECK (length(command) > 0),
+    data TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    FOREIGN KEY (device_id) REFERENCES devices(device_id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_device_messages_device_id
+    ON device_messages(device_id, message_id);

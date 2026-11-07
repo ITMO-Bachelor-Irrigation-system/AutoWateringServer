@@ -13,9 +13,10 @@ from services.device_service import DeviceService
 
 
 class IncomingConnectionServer:
-    def __init__(self, devices: DeviceRegistry, service: DeviceService):
+    def __init__(self, devices: DeviceRegistry, service: DeviceService, events=None):
         self._devices = devices
         self._service = service
+        self._events = events
         self._sockets = set()
         self._handlers = set()
         self._lock = Lock()
@@ -53,8 +54,10 @@ class IncomingConnectionServer:
             registered = self._devices.add(session)
             if not registered:
                 raise ValueError("Этот device_id уже подключён")
-            self._service.register(session.device_id)
+            self._service.register(session.device_id, message["data"])
             session.confirm_registration()
+            if self._events is not None:
+                self._events.publish("device_connected", session.device_id)
             logging.info("%s: подключено; поток %s", session.device_id, current_thread().name)
             session.receive_messages()
         except (ValueError, TimeoutError) as error:
@@ -69,6 +72,8 @@ class IncomingConnectionServer:
         finally:
             if registered:
                 self._devices.remove(session)
+                if self._events is not None:
+                    self._events.publish("device_disconnected", session.device_id)
                 logging.info("%s: отключено", session.device_id)
             with self._lock:
                 self._sockets.discard(socket)
