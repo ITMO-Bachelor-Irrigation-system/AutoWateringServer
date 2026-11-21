@@ -1,0 +1,753 @@
+openapi: 3.0.3
+info:
+  title: AutoWatering. REST API мобильного приложения для системы автополива
+  version: 1.0.
+  description: "Проектная спецификация. Маршруты с planned-not-implemented ожидают реализации."
+servers:
+- url: http://127.0.0.1:8080
+  description: Предлагаемый адрес HTTP-сервера; сейчас не запущен
+security:
+- bearerAuth: []
+tags:
+- name: Auth
+- name: Users
+- name: Devices
+- name: Plants
+- name: Settings
+- name: Schedules
+- name: Readings
+- name: Watering
+paths:
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Регистрация
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+      responses:
+        '400':
+          description: Некорректный email или пароль; пароль должен содержать от 8 до 4096 символов
+        '201':
+          description: Пользователь зарегистрирован
+        '409':
+          description: Email уже занят
+      x-implementation-status: implemented
+      description: 'Реализовано в Python-сервере.'
+  /auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Вход
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Токен доступа
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    example: Bearer
+        '401':
+          description: Неверные учетные данные
+      x-implementation-status: implemented
+      description: 'Реализовано в Python-сервере.'
+  /users/me:
+    get:
+      tags:
+      - Users
+      summary: Мой профиль
+      responses:
+        '200':
+          description: Профиль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+  /devices:
+    get:
+      tags:
+      - Devices
+      summary: Мои устройства
+      responses:
+        '200':
+          description: Список устройств
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Device'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    post:
+      tags:
+      - Devices
+      summary: Привязать устройство
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - device_id
+              - name
+              properties:
+                device_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                name:
+                  type: string
+                  maxLength: 100
+      responses:
+        '201':
+          description: Устройство привязано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '409':
+          description: Устройство уже привязано
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.
+
+        Текущий сервер создаёт устройства только через manage.py; поле device_code из первоначального черновика
+        не соответствует DAO, использующему device_id.'
+  /devices/{device_id}:
+    parameters:
+    - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags:
+      - Devices
+      summary: Информация об устройстве
+      responses:
+        '200':
+          description: Устройство
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '404':
+          description: Не найдено
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    patch:
+      tags:
+      - Devices
+      summary: Переименовать устройство
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    delete:
+      tags:
+      - Devices
+      summary: Отвязать устройство
+      responses:
+        '204':
+          description: Отвязано
+      x-implementation-status: planned-not-implemented
+      description: Проектное удаление/деактивация записи на сервере; команда удаления растения из прошивки
+        ESP32 не поддерживается. Не следует обещать удаление слота на контроллере.
+  /plants:
+    get:
+      tags:
+      - Plants
+      summary: Мои растения
+      responses:
+        '200':
+          description: Список растений
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Plant'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    post:
+      tags:
+      - Plants
+      summary: Добавить растение
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - device_id
+              - plant_number
+              - name
+              properties:
+                device_id:
+                  type: integer
+                plant_number:
+                  type: integer
+                  minimum: 1
+                name:
+                  type: string
+      responses:
+        '201':
+          description: Создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+        '409':
+          description: Канал уже занят
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+  /plants/{plant_id}:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Plants
+      summary: Информация о растении
+      responses:
+        '200':
+          description: Растение
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    patch:
+      tags:
+      - Plants
+      summary: Изменить растение
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    delete:
+      tags:
+      - Plants
+      summary: Удалить растение
+      responses:
+        '204':
+          description: Удалено
+      x-implementation-status: planned-not-implemented
+      description: Проектное удаление/деактивация записи на сервере; команда удаления растения из прошивки
+        ESP32 не поддерживается. Не следует обещать удаление слота на контроллере.
+  /plants/{plant_id}/settings:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Settings
+      summary: Настройки растения
+      responses:
+        '200':
+          description: Настройки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlantSettings'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+    patch:
+      tags:
+      - Settings
+      summary: Изменить настройки полива
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                watering_mode:
+                  type: integer
+                  enum:
+                  - 0
+                  - 1
+                  - 2
+                  - 3
+                moisture_threshold:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                max_watering_time:
+                  type: integer
+                  minimum: 1
+                  description: Единица измерения пока не подтверждена; значение передаётся контроллеру без
+                    конвертации.
+      responses:
+        '200':
+          description: Настройки сохранены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlantSettings'
+        '422':
+          description: Некорректные значения
+      x-implementation-status: planned-not-implemented
+      description: Проектный endpoint. Каждое изменённое поле требует соответствующей команды setPlantMode,
+        setMinEarthHumidity или setMaxWateringTime. Ответ не означает исполнения ESP32.
+  /plants/{plant_id}/schedules:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Schedules
+      summary: Расписания растения
+      responses:
+        '200':
+          description: Список расписаний
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Schedule'
+      x-implementation-status: planned-not-implemented
+      description: Проектный endpoint для чтения расписаний из SQLite; не реализован.
+    put:
+      tags:
+      - Schedules
+      summary: Полностью заменить расписания растения
+      description: Проектный endpoint. Сервер проверяет права владельца, сохраняет новый полный список в БД
+        и отправляет ESP32 одну команду addSchedules с массивом hour/minute/days. Список [] означает очистку;
+        реальное устройство для очистки ещё не проверено. Успешная отправка не доказывает применение расписания
+        контроллером.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - schedules
+              properties:
+                schedules:
+                  type: array
+                  maxItems: 64
+                  items:
+                    $ref: '#/components/schemas/ScheduleInput'
+            example:
+              schedules:
+              - start_time: 06:55
+                days_of_week:
+                - 2
+                - 6
+                is_active: true
+      responses:
+        '202':
+          description: Полный список принят для сохранения/отправки; фактическое применение ESP32 не подтверждено
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Нет прав на растение
+        '404':
+          description: Растение не найдено
+        '409':
+          description: ESP32 не подключена
+        '422':
+          description: Некорректное расписание
+      x-implementation-status: planned-not-implemented
+  /plants/{plant_id}/readings/latest:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Readings
+      summary: Последнее измерение влажности почвы
+      responses:
+        '200':
+          description: Измерение
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoilReading'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+  /plants/{plant_id}/readings:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Readings
+      summary: История влажности почвы
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: Измерения
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SoilReading'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+  /devices/{device_id}/environment/latest:
+    parameters:
+    - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags:
+      - Readings
+      summary: Последние данные окружающей среды
+      responses:
+        '200':
+          description: Измерение
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device_id:
+                    type: integer
+                  temperature:
+                    type: number
+                    nullable: true
+                  humidity:
+                    type: number
+                    minimum: 0
+                    maximum: 100
+                    nullable: true
+                  measured_at:
+                    type: string
+                    format: date-time
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.'
+  /plants/{plant_id}/watering:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    post:
+      tags:
+      - Watering
+      summary: Запустить ручной полив
+      description: ПРОЕКТИРУЕТСЯ. После проверки прав владельца и доступности устройства вызывает WateringCommands.start(plant_number),
+        отправляет WebSocket {"command":"water","data":"1"} (номер 1..3). ESP32 НЕ принимает duration_seconds
+        в этой команде и НЕ присылает подтверждения. HTTP 202 означает лишь принятие сервером, не факт полива.
+        В текущем сервере HTTP endpoint отсутствует.
+      responses:
+        '202':
+          description: Команда принята
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Command'
+        '409':
+          description: Полив сейчас недоступен
+      x-implementation-status: planned-not-implemented
+  /commands/{command_id}:
+    parameters:
+    - name: command_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      tags:
+      - Watering
+      summary: Проверить состояние команды
+      responses:
+        '200':
+          description: Состояние команды
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Command'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.
+
+        В текущей реализации sent не равен confirmed, executed_at не выставляется; ответы ESP32 не коррелируются
+        с command_id.'
+  /plants/{plant_id}/watering-events:
+    parameters:
+    - $ref: '#/components/parameters/PlantId'
+    get:
+      tags:
+      - Watering
+      summary: История поливов
+      responses:
+        '200':
+          description: События полива
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WateringEvent'
+      x-implementation-status: planned-not-implemented
+      description: 'Проектный HTTP endpoint: отсутствует в текущем Python-сервере.
+
+        Текущий сервер не формирует подтверждённые watering_events, поэтому история фактических поливов может
+        отсутствовать.'
+  /devices/{device_id}/watering/stop:
+    parameters:
+    - name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      tags:
+      - Watering
+      summary: Остановить полив ВСЕХ слотов устройства
+      x-implementation-status: planned-not-implemented
+      description: Проектируемая HTTP-обёртка WateringCommands.stop_all(). Отправляет WebSocket {"command":"water","data":""};
+        подтверждение исполнения не предусмотрено.
+      responses:
+        '202':
+          description: Команда отправлена/принята; выполнение не подтверждено
+        '409':
+          description: Устройство не подключено
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    PlantId:
+      name: plant_id
+      in: path
+      required: true
+      schema:
+        type: integer
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          description: device_id — строковый первичный ключ в SQLite
+        name:
+          type: string
+        is_online:
+          type: boolean
+    Plant:
+      type: object
+      properties:
+        id:
+          type: integer
+        device_id:
+          type: string
+          maxLength: 100
+        plant_number:
+          type: integer
+          minimum: 1
+          maximum: 3
+        name:
+          type: string
+    PlantSettings:
+      type: object
+      properties:
+        plant_id:
+          type: integer
+        watering_mode:
+          type: integer
+          enum:
+          - 0
+          - 1
+          - 2
+          - 3
+          description: 0=ручной; 1=по расписанию; 2=по влажности; 3=по расписанию с проверкой влажности.
+        moisture_threshold:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: В ESP32 передаётся командой setMinEarthHumidity с ключом MinEarthHumidity
+        max_watering_time:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 'Значение команды setMaxWateringTime: в автоматическом режиме определяет время полива,
+            в ручном ограничивает его сверху. Единица измерения не указана в документации ESP32.'
+    ScheduleInput:
+      type: object
+      required:
+      - days_of_week
+      - start_time
+      properties:
+        days_of_week:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+          example:
+          - 2
+          - 6
+          description: 1=понедельник ... 7=воскресенье; сервер преобразует в английские названия для ESP32
+        start_time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          example: 06:55
+          description: Время часов ESP32; в текущей системе предполагается московское время
+        is_active:
+          type: boolean
+          default: true
+      description: Длительность не хранится в отдельном расписании; время полива задаётся для растения через
+        max_watering_time. Для ESP32 все активные расписания отправляются одним addSchedules.
+    Schedule:
+      allOf:
+      - $ref: '#/components/schemas/ScheduleInput'
+      - type: object
+        properties:
+          id:
+            type: integer
+          plant_id:
+            type: integer
+    SoilReading:
+      type: object
+      properties:
+        plant_id:
+          type: integer
+        moisture:
+          type: number
+          minimum: 0
+          maximum: 100
+        measured_at:
+          type: string
+          format: date-time
+    Command:
+      type: object
+      properties:
+        id:
+          type: integer
+        plant_id:
+          type: integer
+        status:
+          type: string
+          enum:
+          - created
+          - sent
+          - confirmed
+          - failed
+          - unknown
+        created_at:
+          type: string
+          format: date-time
+    WateringEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        plant_id:
+          type: integer
+        triggered_by:
+          type: string
+          enum:
+          - manual
+          - schedule
+          - moisture
+        started_at:
+          type: string
+          format: date-time
+        duration_seconds:
+          type: integer
