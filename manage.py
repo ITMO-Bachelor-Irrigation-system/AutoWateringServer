@@ -3,11 +3,13 @@ import argparse
 from getpass import getpass
 from pathlib import Path
 
+from dao.auth_dao import AuthDAO
 from dao.user_dao import UserDAO
 from dao.device_dao import DeviceDAO
 from dao.plant_dao import PlantDAO
 from database.connection import Database
 from models.entities import StorageError
+from services.auth_service import AuthService
 from services.provisioning_service import ProvisioningService
 
 
@@ -24,6 +26,8 @@ def main():
     device.add_argument("--user-id", required=True, type=int)
     device.add_argument("--device-id", required=True)
     device.add_argument("--name", required=True)
+    token = commands.add_parser("device-token", help="Выдать или заменить секрет ESP32")
+    token.add_argument("--device-id", required=True)
     plant = commands.add_parser("add-plant")
     plant.add_argument("--device-id", required=True)
     plant.add_argument("--number", required=True, type=int)
@@ -47,6 +51,8 @@ def main():
         elif args.command == "add-device":
             service.add_device(args.device_id, args.user_id, args.name)
             print("Устройство заведено:", args.device_id)
+        elif args.command == "device-token":
+            print(AuthService(AuthDAO(database)).issue_device_token(args.device_id))
         elif args.command == "add-plant":
             print("Создан plant_id:", service.add_plant(args.device_id, args.number, args.name))
     except (ValueError, StorageError) as error:

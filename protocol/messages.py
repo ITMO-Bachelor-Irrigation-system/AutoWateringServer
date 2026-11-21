@@ -21,8 +21,11 @@ def decode(raw: str | bytes) -> dict:
     return message
 
 
-def encode(command: str, data: str, device_id: str | None = None) -> str:
+def encode(command: str, data: str, device_id: str | None = None,
+           request_id: str | None = None) -> str:
     message = {"command": command, "data": data}
     if device_id is not None:
         message["device_id"] = device_id
+    if request_id is not None:
+        message["request_id"] = request_id
     return json.dumps(message, ensure_ascii=False)

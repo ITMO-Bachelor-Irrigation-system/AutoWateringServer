@@ -68,3 +68,7 @@ class RegistrationError(ValueError):
 
 class MeasurementError(ValueError):
     pass
+
+
+class IdempotencyConflictError(ValueError):
+    pass

@@ -40,3 +40,17 @@ class DeviceDAO:
         with self._database.connect() as connection:
             rows = connection.execute(f"SELECT {FIELDS} FROM devices d ORDER BY d.device_id").fetchall()
         return [Device(**dict(row)) for row in rows]
+
+    def list_owned(self, user_id: int) -> list[Device]:
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                f"SELECT {FIELDS} FROM devices d WHERE d.user_id=? ORDER BY d.device_id", (user_id,)
+            ).fetchall()
+        return [Device(**dict(row)) for row in rows]
+
+    def get_owned(self, device_id: str, user_id: int) -> Device | None:
+        with self._database.connect() as connection:
+            row = connection.execute(
+                f"SELECT {FIELDS} FROM devices d WHERE d.device_id=? AND d.user_id=?", (device_id, user_id)
+            ).fetchone()
+        return Device(**dict(row)) if row else None

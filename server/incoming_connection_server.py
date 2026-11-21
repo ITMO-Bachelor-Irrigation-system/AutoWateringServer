@@ -13,9 +13,11 @@ from services.device_service import DeviceService
 
 
 class IncomingConnectionServer:
-    def __init__(self, devices: DeviceRegistry, service: DeviceService, events=None):
+    def __init__(self, devices: DeviceRegistry, service: DeviceService, auth, events=None):
         self._devices = devices
         self._service = service
+        self._auth = auth
+        self._registration_lock = Lock()
         self._events = events
         self._sockets = set()
         self._handlers = set()
@@ -24,9 +26,9 @@ class IncomingConnectionServer:
         self._server = None
         self._listener = None
 
-    def start(self, host: str = "0.0.0.0", port: int = 8765) -> int:
+    def start(self, host: str = "127.0.0.1", port: int = 8765, tls=None) -> int:
         self._server = serve(
-            self._handle_connection, host, port, compression=None,
+            self._handle_connection, host, port, ssl=tls, compression=None,
             max_size=16384, open_timeout=10, close_timeout=3,
             ping_interval=20, ping_timeout=20,
         )
@@ -50,12 +52,16 @@ class IncomingConnectionServer:
             message = decode(socket.recv(timeout=10))
             if message["command"] != "register":
                 raise ValueError("Первой командой должна быть register")
-            session = DeviceSession(message["device_id"], socket, self._service)
-            registered = self._devices.add(session)
-            if not registered:
-                raise ValueError("Этот device_id уже подключён")
-            self._service.register(session.device_id, message["data"])
-            session.confirm_registration()
+            device_id = message["device_id"]
+            self._auth.verify_device(device_id, message.get("token"))
+            session = DeviceSession(device_id, socket, self._service)
+            with self._registration_lock:
+                if device_id in self._devices.ids():
+                    raise ValueError("Этот device_id уже подключён")
+                self._service.register(device_id, message["data"])
+                session.confirm_registration()
+                self._devices.add(session)
+                registered = True
             if self._events is not None:
                 self._events.publish("device_connected", session.device_id)
             logging.info("%s: подключено; поток %s", session.device_id, current_thread().name)

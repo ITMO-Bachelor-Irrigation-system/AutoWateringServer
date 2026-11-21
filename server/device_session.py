@@ -30,8 +30,9 @@ class DeviceSession:
     def confirm_registration(self):
         self._send(encode("register", "Registered", self.device_id))
 
-    def send_command(self, command: Command):
-        self._send(encode(command.name, command.data))
+    def send_command(self, command: Command, command_id: int):
+        request_id = str(command_id) if command.name == "water" else None
+        self._send(encode(command.name, command.data, request_id=request_id))
 
     def ping(self):
         self._send(encode("ping", "Are you alive?"))
@@ -53,7 +54,9 @@ class DeviceSession:
                 raise ValueError("Устройство уже зарегистрировано")
             try:
                 result = self._service.receive(self.device_id, message["command"], message["data"])
-                logging.info("%s: %s, data=%s. %s", self.device_id, message["command"], message["data"], result)
+                if message["command"] == "waterResult":
+                    self._service.water_result(self.device_id, message.get("request_id"), message["data"])
+                logging.info("%s: %s. %s", self.device_id, message["command"], result)
             except MeasurementError as error:
                 # Не сохраняем некорректное показание и не теряем соединение.
                 logging.warning("%s: показание не сохранено: %s", self.device_id, error)

@@ -32,6 +32,10 @@ HELP = """Команды:
 sent означает отправку, а не подтверждение выполнения устройством."""
 
 
+def format_measurement(value: float | None, unit: str) -> str:
+    return "—" if value is None else f"{value} {unit}"
+
+
 class Console:
     def __init__(self, devices: DeviceRegistry, service: DeviceService, dispatcher):
         self._devices = devices
@@ -56,10 +60,13 @@ class Console:
             environment, soil = self._service.history(args[1])
             print("Воздух:")
             for row in environment:
-                print(row)
+                temperature = format_measurement(row["temperature"], "°C")
+                humidity = format_measurement(row["humidity"], "%")
+                print(f'{row["measured_at"]} — температура {temperature}, влажность {humidity}')
             print("Почва:")
             for row in soil:
-                print(row)
+                moisture = format_measurement(row["moisture"], "%")
+                print(f'{row["measured_at"]} — слот {row["plant_number"]}, {row["name"]}: влажность {moisture}')
         elif len(args) == 2 and args[0] == "messages":
             for row in self._service.message_history(args[1]):
                 print(row)
@@ -84,7 +91,7 @@ class Console:
             if args[0] not in factories or len(args) != factories[args[0]][0]:
                 raise ValueError("Неизвестная команда или неверные аргументы. Введи help")
             number = self._dispatcher.send(args[1], factories[args[0]][1]())
-            print(f"Команда №{number} отправлена. Выполнение устройством не подтверждено.")
+            print(f"Команда №{number} отправлена. Статус можно посмотреть через commands.")
         return True
 
     def run(self):

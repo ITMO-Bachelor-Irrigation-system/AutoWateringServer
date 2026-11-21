@@ -1,6 +1,5 @@
 """Первоначальное наполнение: владелец, устройство и растение. Без API авторизации."""
-import hashlib
-import secrets
+from services.credentials import hash_password
 
 
 class ProvisioningService:
@@ -15,11 +14,7 @@ class ProvisioningService:
             raise ValueError("Укажи почту владельца")
         if not password:
             raise ValueError("Пароль не должен быть пустым")
-        salt = secrets.token_hex(16)
-        iterations = 600000
-        digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), iterations).hex()
-        encoded = f"pbkdf2_sha256${iterations}${salt}${digest}"
-        return self._users.create(email, encoded, full_name)
+        return self._users.create(email, hash_password(password), full_name)
 
     def add_device(self, device_id: str, user_id: int, name: str):
         if not 1 <= len(device_id) <= 100 or not name.strip():

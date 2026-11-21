@@ -36,7 +36,7 @@ class RestoredTests(Fixture):
         self.registry = DeviceRegistry()
         self.dispatcher = CommandDispatcher(self.registry, self.plants, self.command_dao, self.events)
         self.console = Console(self.registry, self.service, self.dispatcher)
-        self.server = IncomingConnectionServer(self.registry, self.service, self.events)
+        self.server = IncomingConnectionServer(self.registry, self.service, self.auth, self.events)
         self.port = self.server.start("127.0.0.1", 0)
         self.clients = []
 
@@ -49,8 +49,10 @@ class RestoredTests(Fixture):
     def client(self):
         client = connect(f"ws://127.0.0.1:{self.port}", proxy=None)
         self.clients.append(client)
-        client.send(json.dumps({"command": "register", "data": "ESP32 connected", "device_id": "esp_1"}))
+        client.send(json.dumps({"command": "register", "data": "ESP32 connected",
+                                "device_id": "esp_1", "token": self.tokens["esp_1"]}))
         self.assertEqual(json.loads(client.recv(timeout=3))["data"], "Registered")
+        self.wait_for(lambda: "esp_1" in self.registry.ids())
         return client
 
     def wait_for(self, predicate):
@@ -72,7 +74,10 @@ class RestoredTests(Fixture):
             with self.subTest(command=command):
                 number = self.dispatcher.send("esp_1", command)
                 frame = json.loads(client.recv(timeout=3))
-                self.assertEqual(frame, {"command": command.name, "data": command.data})
+                expected = {"command": command.name, "data": command.data}
+                if command.name == "water":
+                    expected["request_id"] = str(number)
+                self.assertEqual(frame, expected)
                 row = self.dispatcher.history("esp_1")[0]
                 self.assertEqual(row["command_id"], number)
                 self.assertEqual(row["status"], "sent")
@@ -93,8 +98,9 @@ class RestoredTests(Fixture):
 
     def test_water_does_not_create_fake_watering_confirmation(self):
         client = self.client()
-        self.dispatcher.send("esp_1", WateringCommands.start(1))
-        self.assertEqual(json.loads(client.recv(timeout=3)), {"command": "water", "data": "1"})
+        number = self.dispatcher.send("esp_1", WateringCommands.start(1))
+        self.assertEqual(json.loads(client.recv(timeout=3)),
+                         {"command": "water", "data": "1", "request_id": str(number)})
         self.assertEqual(self.rows("SELECT * FROM watering_events"), [])
         self.assertIsNone(self.dispatcher.history("esp_1")[0]["executed_at"])
 
@@ -124,7 +130,9 @@ class RestoredTests(Fixture):
         self.console.execute("clear-schedules esp_1 1")
         self.assertEqual(json.loads(json.loads(client.recv(timeout=3))["data"])["schedules"], [])
         self.console.execute("stop esp_1")
-        self.assertEqual(json.loads(client.recv(timeout=3)), {"command": "water", "data": ""})
+        number = self.dispatcher.history("esp_1")[0]["command_id"]
+        self.assertEqual(json.loads(client.recv(timeout=3)),
+                         {"command": "water", "data": "", "request_id": str(number)})
 
     def test_additive_schema_update_keeps_existing_data(self):
         self.execute("DROP TABLE device_messages")

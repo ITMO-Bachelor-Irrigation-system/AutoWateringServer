@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
+from dao.auth_dao import AuthDAO
 from dao.device_dao import DeviceDAO
 from dao.plant_dao import PlantDAO
 from dao.reading_dao import ReadingDAO
@@ -21,6 +22,7 @@ from database.connection import Database
 from models.entities import StorageError
 from server.device_registry import DeviceRegistry
 from server.incoming_connection_server import IncomingConnectionServer
+from services.auth_service import AuthService
 from services.device_service import DeviceService
 from services.provisioning_service import ProvisioningService
 
@@ -35,9 +37,11 @@ class Fixture(unittest.TestCase):
         self.devices = DeviceDAO(self.db)
         self.plants = PlantDAO(self.db)
         self.readings = ReadingDAO(self.db)
+        self.auth = AuthService(AuthDAO(self.db))
         self.user_id = self.users.create("test@example.test", "test-only-hash", "Тест")
         self.devices.create("esp_1", self.user_id, "Первое устройство")
         self.devices.create("esp_2", self.user_id, "Второе устройство")
+        self.tokens = {name: self.auth.issue_device_token(name) for name in ("esp_1", "esp_2")}
         # Намеренно создаём слот другого устройства первым: plant_id != номер слота.
         self.other_plant = self.plants.create("esp_2", 1, "Другое растение")
         self.plant_id = self.plants.create("esp_1", 1, "Наше растение")
@@ -60,13 +64,13 @@ class Fixture(unittest.TestCase):
 
 
 class SchemaTests(Fixture):
-    def test_ten_original_tables_plus_message_journal_and_repeatable_initialization(self):
+    def test_schema_and_repeatable_initialization(self):
         self.db.initialize()
         tables = self.rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
         self.assertEqual({row["name"] for row in tables}, {
             "users", "devices", "plants", "plant_settings", "watering_schedules",
             "soil_readings", "environment_readings", "device_commands", "watering_events", "notification_logs",
-            "device_messages",
+            "device_messages", "device_credentials", "api_sessions", "device_command_requests",
         })
         self.assertEqual(len(self.users.list_all()), 1)
         self.assertEqual(self.rows("PRAGMA integrity_check")[0]["integrity_check"], "ok")
@@ -149,7 +153,7 @@ class ServerTests(Fixture):
         super().setUp()
         self.service = TrackedService(self.devices, self.plants, self.readings)
         self.registry = DeviceRegistry()
-        self.server = IncomingConnectionServer(self.registry, self.service)
+        self.server = IncomingConnectionServer(self.registry, self.service, self.auth)
         self.port = self.server.start("127.0.0.1", 0)
         self.clients = []
 
@@ -165,13 +169,17 @@ class ServerTests(Fixture):
         return client
 
     def send(self, client, name, command, data):
-        client.send(json.dumps({"command": command, "data": data, "device_id": name}))
+        message = {"command": command, "data": data, "device_id": name}
+        if command == "register" and name in self.tokens:
+            message["token"] = self.tokens[name]
+        client.send(json.dumps(message))
 
     def register(self, name):
         client = self.client()
         self.send(client, name, "register", "ESP32 connected")
         answer = json.loads(client.recv(timeout=3))
         self.assertEqual(answer, {"command": "register", "data": "Registered", "device_id": name})
+        self.wait_for(lambda: name in self.registry.ids())
         return client
 
     def wait_for(self, predicate):
@@ -273,6 +281,7 @@ class ServerTests(Fixture):
         for i in range(6):
             name = f"parallel_{i}"
             self.devices.create(name, self.user_id, name)
+            self.tokens[name] = self.auth.issue_device_token(name)
             self.plants.create(name, 1, "Растение")
             clients.append((name, self.register(name)))
         errors = []

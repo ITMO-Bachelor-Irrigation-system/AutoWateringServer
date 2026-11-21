@@ -1,11 +1,13 @@
 import asyncio
 import json
+import os
 
 from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
 
 # Адрес сервера, запущенного на этом же компьютере
-SERVER_URL = "ws://127.0.0.1:8765"
-DEVICE_ID = "esp32_004b123c136c"
+SERVER_URL = os.environ.get("ESP32_SERVER_URL", "ws://127.0.0.1:8765")
+DEVICE_ID = os.environ.get("ESP32_DEVICE_ID", "esp32_004b123c136c")
 
 # Упрощённое состояние устройства, существующее только в памяти
 plants = {}
@@ -17,7 +19,7 @@ def response(command, data):
 
 
 def handle(message):
-    """Обрабатывает команду сервера; None означает отсутствие ответа."""
+    """Обрабатывает команду сервера."""
     command = message.get("command")
     data = str(message.get("data", "")).strip()
 
@@ -68,7 +70,10 @@ def handle(message):
             print(f"Имитация полива растения №{data}")
         else:
             print("Имитация остановки полива")
-        return None  # По протоколу ESP32 не отвечает на water
+        request_id = message.get("request_id")
+        if request_id is None:
+            return None
+        return {**response("waterResult", "started" if data else "stopped"), "request_id": request_id}
 
     if command == "humidity":
         return response("humidity", json.dumps({"humidity": "30.0", "temperature": "24.0"}))
@@ -82,12 +87,16 @@ def handle(message):
 
 
 async def main():
+    token = os.environ.get("ESP32_TOKEN")
+    if not token:
+        raise SystemExit("Укажи секрет устройства в переменной ESP32_TOKEN")
     print(f"Подключение к {SERVER_URL}...")
     async with connect(SERVER_URL) as ws:
         await ws.send(json.dumps({
             "command": "register",
             "data": "ESP32 connected",
             "device_id": DEVICE_ID,
+            "token": token,
         }))
         print("Регистрация отправлена. Ожидаю команды сервера.")
 
@@ -100,6 +109,7 @@ async def main():
                     continue
 
                 if incoming.get("command") == "register":
+                    print("Регистрация подтверждена.")
                     continue
 
                 answer = handle(incoming)
@@ -115,5 +125,7 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nЭмулятор остановлен")
+    except ConnectionClosed as error:
+        raise SystemExit(f"Соединение закрыто сервером: {error}") from None
     except OSError as error:
         print("Не удалось подключиться к серверу:", error)

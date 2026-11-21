@@ -1,5 +1,6 @@
 """Сценарии известного устройства и сохранения показаний через DAO."""
 from datetime import datetime, timedelta, timezone
+import re
 
 from models.entities import EnvironmentReading, SoilReading, RegistrationError, MeasurementError
 from models.ports import DeviceStorage, PlantStorage, ReadingStorage, MessageStorage, EventPublisher
@@ -12,12 +13,13 @@ def moscow_now() -> str:
 
 class DeviceService:
     def __init__(self, devices: DeviceStorage, plants: PlantStorage, readings: ReadingStorage,
-                 journal: MessageStorage | None = None, events: EventPublisher | None = None):
+                 journal: MessageStorage | None = None, events: EventPublisher | None = None, commands=None):
         self._devices = devices
         self._plants = plants
         self._readings = readings
         self._journal = journal
         self._events = events
+        self._commands = commands
 
     def register(self, device_id: str, registration_data: str = "ESP32 connected") -> None:
         if self._devices.get_active(device_id) is None:
@@ -49,6 +51,17 @@ class DeviceService:
             return f"Влажность почвы сохранена, plant_id={plant.plant_id}, reading_id={reading_id}"
         # pong и другие ответы подтверждают связь, но не являются измерениями.
         return "Дата последней связи обновлена"
+
+    def water_result(self, device_id: str, request_id, result: str):
+        if (self._commands is None or result not in ("started", "stopped", "failed")
+                or not isinstance(request_id, str) or not re.fullmatch(r"[1-9][0-9]{0,18}", request_id)):
+            return
+        command_id = int(request_id)
+        if command_id > 2**63 - 1:
+            return
+        if self._commands.record_water_result(device_id, command_id, result, moscow_now()):
+            if self._events is not None:
+                self._events.publish("water_result", device_id, command_id=command_id, result=result)
 
     def saved_devices(self):
         return self._devices.list_all()

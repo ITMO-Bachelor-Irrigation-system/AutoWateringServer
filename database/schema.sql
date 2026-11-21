@@ -181,3 +181,22 @@ CREATE TABLE IF NOT EXISTS device_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_device_messages_device_id
     ON device_messages(device_id, message_id);
+
+CREATE TABLE IF NOT EXISTS device_credentials (
+    device_id TEXT PRIMARY KEY NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+    token_digest TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_sessions (
+    token_digest TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_api_sessions_expiry ON api_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS device_command_requests (
+    device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT,
+    request_key TEXT NOT NULL,
+    command_id INTEGER NOT NULL UNIQUE REFERENCES device_commands(command_id) ON DELETE CASCADE,
+    PRIMARY KEY (device_id, request_key)
+) WITHOUT ROWID;

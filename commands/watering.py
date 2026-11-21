@@ -1,4 +1,4 @@
-"""Ручной полив по протоколу ESP32: ответа на water нет."""
+"""Команды запуска и остановки ручного полива."""
 from commands.plants import slot
 from models.entities import Command
 
